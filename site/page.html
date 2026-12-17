@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{{title}}</title>
+<meta name="description" content="{{lead}}">
+<link rel="alternate" hreflang="{{other.lang}}" href="{{other.href}}">
+<link rel="stylesheet" href="{{root}}page.css">
+<link rel="icon" href="{{root}}icon.svg" type="image/svg+xml">
+</head>
+<body>
+<a class="skip" href="#add">{{skip}}</a>
+<header>
+<nav aria-label="{{nav.label}}">
+<a href="#programs">{{nav.programs}}</a>
+<a href="#add">{{nav.add}}</a>
+<a href="#key">{{nav.key}}</a>
+<a class="language" href="{{other.href}}" lang="{{other.lang}}" hreflang="{{other.lang}}">{{other.name}}</a>
+</nav>
+<h1>{{title}}</h1>
+<p class="lead">{{lead}}</p>
+<svg class="print" viewBox="0 0 400 64" preserveAspectRatio="none" aria-hidden="true" focusable="false">{{BARS}}</svg>
+</header>
+<main>
+<section id="programs" aria-labelledby="programs-title">
+<h2 id="programs-title">{{programs.title}}</h2>
+{{PROGRAMS}}
+</section>
+<section id="add" aria-labelledby="add-title">
+<h2 id="add-title">{{add.title}}</h2>
+<p class="intro">{{add.intro}}</p>
+{{SYSTEMS}}
+</section>
+<section id="key" aria-labelledby="key-title">
+<h2 id="key-title">{{key.title}}</h2>
+<div class="columns">
+<p>{{key.text}}</p>
+<div>
+<p class="fingerprint">{{FINGERPRINT}}</p>
+<div class="command"><pre><code>curl -fsSL {{BASE}}/{{ID}}.asc | gpg --show-keys --fingerprint</code></pre></div>
+</div>
+</div>
+</section>
+</main>
+<footer>
+<p>{{footer.source}} <a href="https://github.com/{{PROJECT}}">github.com/{{PROJECT}}</a></p>
+<p>{{footer.updated}} <time datetime="{{DATE}}">{{DATE}}</time></p>
+</footer>
+<script>
+for (const block of document.querySelectorAll('.command')) {
+	if (!navigator.clipboard) break;
+	const button = document.createElement('button');
+	button.type = 'button';
+	button.textContent = '{{copy}}';
+	button.addEventListener('click', async () => {
+		await navigator.clipboard.writeText(block.querySelector('code').textContent);
+		button.textContent = '{{copied}}';
+		setTimeout(() => { button.textContent = '{{copy}}'; }, 2000);
+	});
+	block.append(button);
+}
+</script>
+</body>
+</html>
