@@ -72,7 +72,7 @@ every hour: look at the latest release of each program  ->  nothing changed: sto
 | `look.sh` | reads the latest published release of each program, and compares it with the last publication. Never a draft; a pre-release only if the entry says so |
 | `fetch.sh` | downloads, then checks `SHA256SUMS`, the provenance (`gh attestation verify --repo`), the name inside each package and the processors |
 | `build.sh` | `rpm`, `deb`, `arch`: adds the new packages to the previous ones, signs, makes the indexes. `check`: verifies every signature, every processor and the size |
-| `page.sh` | the page, in English and in French, and `programs.tsv`, the list of everything served |
+| `page.sh` | the page, in English and in French ([how it is made](#the-page)), and `programs.tsv`, the list of everything served |
 | `saved-tree.sh` | keeps the last two trees in the release `repository-tree` |
 
 What it guarantees:
@@ -95,6 +95,16 @@ gh api repos/BaptGosse/linux-packages/dispatches -f event_type=release
 ```
 
 That token can change this repository, and so what its users install: prefer to wait an hour when nothing presses.
+
+### The page
+
+A flight case holds the commands, each one a ticket whose stub is the copy button; the programs are the cases stacked behind.
+One program or thirty, nothing of it changes: the commands, the boxes to tick and the cases come from `programs.conf` and from the tree.
+The words are in `site/words.en` and `site/words.fr`, the page in `site/page.html` and `site/page.css`.
+
+`site/house.css`, `house.js`, `signature.svg` and `manrope.woff2` are the house style of BaptGosse. They are the same files in
+[BaptGosse/helm](https://github.com/BaptGosse/helm): change one, copy it to the other. Manrope is under the
+[SIL Open Font License](site/manrope-OFL.txt); the signature is not free to reuse.
 
 ## Moving the users of another repository
 
@@ -144,7 +154,7 @@ quiet days (`.github/last-quiet-day`). If a rule of the branch forbids it, GitHu
 
 ## Licence
 
-[MPL-2.0](LICENSE) for this repository. Each program has its own licence, shown on the page.
+[MPL-2.0](LICENSE) for this repository, without the font and the signature ([the page](#the-page)). Each program has its own licence, shown on the page.
 
 ## En français
 
