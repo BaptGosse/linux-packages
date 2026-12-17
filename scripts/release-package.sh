@@ -163,9 +163,37 @@ END
 # ---------------------------------------------------------------------------------------------
 # Arch
 
-arch_package_head() {
-    local name=$1 sources=$2 sums=$3 depends=$4 backup=$5
-    cat <<END
+# The same package under the name of the repository and under each former one: ID is the name of the files, of the
+# keyring and of the section of pacman.conf. A computer that comes from a former repository keeps its section [ID],
+# which a package cannot change: the mirror file that this section includes leads to the new address, and the trees
+# carry the database under that name too. A package that replaced this one would remove the mirror file, and
+# pacman would not start any more. It depends on nothing, because it is installed alone, by `pacman -U`.
+make_release_arch() {
+    local folder=$1 id=$2 name=$2-release file sums=''
+    local -a files=("$id.gpg" "$id-trusted" "$id-revoked" "$id-mirrorlist")
+    mkdir -p "$folder"
+    gpg --batch --export "$KEY_FPR" >"$folder/$id.gpg"
+    echo "$KEY_FPR:4:" >"$folder/$id-trusted"
+    : >"$folder/$id-revoked"
+    {
+        echo "# Address of the repository $REPOSITORY_NAME. The package $name updates it."
+        echo "Server = $REPOSITORY_BASE_URL/arch/\$arch"
+    } >"$folder/$id-mirrorlist"
+    for file in "${files[@]}"; do sums+="'$(sha256sum "$folder/$file" | cut -d' ' -f1)' "; done
+    # pacman asks for a database only when the one of the server is newer than its own copy. After a change of address
+    # the other server may carry an older date, so the copy is marked as old.
+    cat >"$folder/$name.install" <<END
+post_install() {
+  pacman-key --populate $id
+  pacman-key --lsign-key $KEY_FPR
+}
+
+post_upgrade() {
+  post_install
+  touch -c -d 2000-01-01 "\$(pacman-conf DBPath)/sync/$id.db" || true
+}
+END
+    cat >"$folder/PKGBUILD" <<END
 # Maintainer: $MAINTAINER
 pkgname=$name
 pkgver=$REPOSITORY_CONFIG_REVISION
@@ -174,53 +202,10 @@ pkgdesc='Address and signing key of the repository $REPOSITORY_NAME'
 arch=(any)
 url='https://github.com/$PROJECT_REPOSITORY'
 license=('$PACKAGE_LICENSE')
-depends=($depends)
 install=$name.install
-backup=(etc/pacman.d/$backup)
-source=($sources)
+backup=(etc/pacman.d/$id-mirrorlist)
+source=(${files[*]})
 sha256sums=($sums)
-END
-}
-
-sums_of() {
-    local folder=$1 file
-    shift
-    for file; do printf "'%s' " "$(sha256sum "$folder/$file" | cut -d' ' -f1)"; done
-}
-
-# pacman asks the server for a database only when it is newer than its own copy. After a change of address the
-# other server may carry an older date, so the copy is marked as old.
-arch_forget_date() {
-    cat <<END
-  touch -c -d 2000-01-01 "\$(pacman-conf DBPath)/sync/$1.db" || true
-END
-}
-
-make_release_arch() {
-    local folder=$1 id=$REPOSITORY_ID
-    mkdir -p "$folder"
-    gpg --batch --export "$KEY_FPR" >"$folder/$id.gpg"
-    echo "$KEY_FPR:4:" >"$folder/$id-trusted"
-    : >"$folder/$id-revoked"
-    {
-        echo "# Address of the repository $REPOSITORY_NAME. The package $RELEASE_PACKAGE_NAME updates it."
-        echo "Server = $REPOSITORY_BASE_URL/arch/\$arch"
-    } >"$folder/$id-mirrorlist"
-    cat >"$folder/$RELEASE_PACKAGE_NAME.install" <<END
-post_install() {
-  pacman-key --populate $id
-  pacman-key --lsign-key $KEY_FPR
-}
-
-post_upgrade() {
-  post_install
-$(arch_forget_date "$id")
-}
-END
-    local -a files=("$id.gpg" "$id-trusted" "$id-revoked" "$id-mirrorlist")
-    {
-        arch_package_head "$RELEASE_PACKAGE_NAME" "${files[*]}" "$(sums_of "$folder" "${files[@]}")" "" "$id-mirrorlist"
-        cat <<END
 
 package() {
   install -Dm644 $id.gpg "\$pkgdir/usr/share/pacman/keyrings/$id.gpg"
@@ -229,31 +214,4 @@ package() {
   install -Dm644 $id-mirrorlist "\$pkgdir/etc/pacman.d/$id-mirrorlist"
 }
 END
-    } >"$folder/PKGBUILD"
-}
-
-# The pacman.conf of a computer that comes from a former repository keeps its section [ID], which a package cannot
-# change: the file that section includes stays, and leads to the new address. The trees carry the database under
-# that name too. A package that replaced this one would remove the file, and pacman would not start any more.
-make_former_arch() {
-    local folder=$1 id=$2
-    mkdir -p "$folder"
-    {
-        echo "# The repository [$id] is now $REPOSITORY_NAME. The package $id-release keeps this file."
-        echo "Include = /etc/pacman.d/$REPOSITORY_ID-mirrorlist"
-    } >"$folder/$id-mirrorlist"
-    cat >"$folder/$id-release.install" <<END
-post_upgrade() {
-$(arch_forget_date "$id")
-}
-END
-    {
-        arch_package_head "$id-release" "$id-mirrorlist" "$(sums_of "$folder" "$id-mirrorlist")" "$RELEASE_PACKAGE_NAME" "$id-mirrorlist"
-        cat <<END
-
-package() {
-  install -Dm644 $id-mirrorlist "\$pkgdir/etc/pacman.d/$id-mirrorlist"
-}
-END
-    } >"$folder/PKGBUILD"
 }

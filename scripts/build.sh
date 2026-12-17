@@ -329,10 +329,8 @@ step_arch() {
     local -a names=("$RELEASE_PACKAGE_NAME")
     mapfile -t -O 1 names < <(former_ids | sed 's/$/-release/')
     if ! reuse_release arch "$dir"; then
-        make_release_arch "$WORK/$RELEASE_PACKAGE_NAME"
-        arch_makepkg "$WORK/$RELEASE_PACKAGE_NAME" x86_64
-        for id in $(former_ids); do
-            make_former_arch "$WORK/$id-release" "$id"
+        for id in "$REPOSITORY_ID" $(former_ids); do
+            make_release_arch "$WORK/$id-release" "$id"
             arch_makepkg "$WORK/$id-release" x86_64
         done
     fi

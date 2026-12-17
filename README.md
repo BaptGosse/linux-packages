@@ -105,9 +105,10 @@ OpenStentor. For each, `openstentor` being the example:
 |--------|------------------------|----------------------|
 | rpm | `baptgosse-release` obsoletes `openstentor-release` | replaces it: `openstentor.repo` goes away, `baptgosse.repo` arrives. `dnf` then asks once to accept the same key for the new address |
 | deb | `openstentor-release` also exists here, with the files of `baptgosse-release`; installing one replaces the other | writes `baptgosse.sources`, sets `openstentor.sources` aside as `.save`. `apt-get upgrade` is enough |
-| Arch | `openstentor-release` leads its mirror file to the one of `baptgosse-release`; the database is also served as `openstentor.db` | the section `[openstentor]` of `pacman.conf`, which a package cannot change, goes on working with the new address |
+| Arch | `openstentor-release` also exists here, with the new address in its mirror file; the database is also served as `openstentor.db` | the section `[openstentor]` of `pacman.conf`, which a package cannot change, goes on working with the new address |
 
-The other repository must publish these packages at its own address, once, and keep that address serving. Never take the
+The other repository must publish `baptgosse-release` (rpm) and `openstentor-release` (deb, Arch) at its own address, once, and
+keep that address serving: they are also served here without a version in their names, signed, in `rpm/`, `deb/` and `arch/`. Never take the
 name out of `FORMER_REPOSITORIES` while Arch computers may still have the section.
 
 ## Try everything
