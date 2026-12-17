@@ -50,7 +50,13 @@ take() {
     mapfile -t names < <(cut -f1 "$files")
     printf '%s\n' "${names[@]}" | grep -qx SHA256SUMS || die "the release $tag has no SHA256SUMS"
     if is_listed rpm "$NAME"; then
-        for base in "${names[@]}"; do case $base in *.src.rpm) ;; *.rpm) patterns+=("$base") ;; esac; done
+        # This repository is for Fedora: the rpm of another family would win there by its release number.
+        for base in "${names[@]}"; do
+            case $base in
+                *.src.rpm | *[.-]suse[.-]* | *.el[0-9]*.rpm | *.mga[0-9]*.rpm | *.oma[0-9]*.rpm) ;;
+                *.rpm) patterns+=("$base") ;;
+            esac
+        done
     fi
     if is_listed deb "$NAME"; then
         for base in "${names[@]}"; do case $base in *.deb) patterns+=("$base") ;; esac; done
