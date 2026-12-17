@@ -43,6 +43,7 @@ load_settings() {
     done <"$ROOT_DIR/settings.env"
     [[ $REPOSITORY_BASE_URL =~ ^https?://[A-Za-z0-9.:-]+(/[A-Za-z0-9._~/-]*[A-Za-z0-9._~-])?$ ]] \
         || die "REPOSITORY_BASE_URL is not an address without a trailing slash: $REPOSITORY_BASE_URL"
+    [ "$RELEASE_PACKAGE_NAME" = "$REPOSITORY_ID-release" ] || die "RELEASE_PACKAGE_NAME must be $REPOSITORY_ID-release"
     [[ $REPOSITORY_CONFIG_REVISION =~ ^[0-9]+$ ]] || die "REPOSITORY_CONFIG_REVISION must be a number"
     is_fingerprint "$REPOSITORY_KEY_FINGERPRINT" || die "REPOSITORY_KEY_FINGERPRINT must be 40 hexadecimal digits in capitals"
 }
