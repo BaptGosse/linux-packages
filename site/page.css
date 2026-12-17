@@ -53,7 +53,7 @@ h2 { margin: 0 0 1.5rem; font-size: clamp(1.6rem, 4vw, 2.25rem); font-weight: 75
 h3 { margin: 0; font-size: 1.3rem; font-weight: 700; }
 
 .lead { max-width: 38rem; margin: 0; font-size: clamp(1.1rem, 2.4vw, 1.35rem); line-height: 1.5; color: var(--soft); text-wrap: pretty; }
-.intro { max-width: 42rem; margin: -0.5rem 0 0; color: var(--soft); text-wrap: pretty; }
+.intro { max-width: 42rem; margin: -0.5rem 0 1.75rem; color: var(--soft); text-wrap: pretty; }
 
 .print { display: block; width: 100%; height: clamp(3rem, 8vw, 5rem); margin-top: clamp(2rem, 6vw, 4rem); border-bottom: 2px solid var(--violet); }
 .print rect:nth-child(4n+1), .print rect:nth-child(4n+2) { fill: var(--violet); }
@@ -69,11 +69,15 @@ section { padding-top: clamp(3rem, 8vw, 5rem); }
 	padding: 1.75rem 0;
 	border-top: 1px solid var(--line);
 }
+.system { grid-template-columns: minmax(0, 1fr); }
+.program h3 { font-size: 1.6rem; }
 .program p, .columns > p { margin: 0.5rem 0 0; color: var(--soft); }
 .columns > p { margin-top: 0; }
 .program .links { display: flex; flex-wrap: wrap; gap: 0 1.25rem; font-size: 1rem; }
 
-table { width: 100%; border-collapse: collapse; }
+table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+thead th:nth-child(2) { width: 16%; }
+thead th:nth-child(4) { width: 18%; }
 th, td { padding: 0.6rem 1.25rem 0.6rem 0; text-align: left; vertical-align: baseline; }
 thead th { padding-top: 0; font-size: 0.9375rem; font-weight: 600; color: var(--soft); }
 tbody tr { border-top: 1px solid var(--line); }
@@ -100,7 +104,7 @@ footer { margin-top: 5rem; padding-top: 1.25rem; border-top: 2px solid var(--vio
 footer p { margin: 0; }
 
 @media (max-width: 46rem) {
-	.program, .system, .columns { grid-template-columns: minmax(0, 1fr); }
+	.program, .columns { grid-template-columns: minmax(0, 1fr); }
 	.command { flex-direction: column; }
 	table, tbody, tr, td, tbody th { display: block; }
 	thead { display: none; }

@@ -46,7 +46,7 @@ versions_of() {
 processors_of() {
     local name=$1 system=$2 version=$3
     printf '%s\n' "$CONTENTS" | awk -F '\t' -v s="$system" -v n="$name" -v v="$version" '
-        $1==s&&$2==n{ w=$4; if (s != "deb") sub(/-[^-]*$/, "", w); if (w == v) print $3 }' | sort -u | paste -sd' ' | sed 's/ /, /g'
+        $1==s&&$2==n{ w=$4; if (s != "deb") sub(/-[^-]*$/, "", w); if (w == v) print $3 }' | sort -u | sed -E "s/^(noarch|all|any)\$/${WORDS[program.all]}/" | paste -sd'|' | sed 's/|/, /g'
 }
 
 served_on() {
@@ -57,7 +57,10 @@ served_on() {
 }
 
 program_block() {
-    local name=$1 system rows='' newest earlier
+    local name=$1 system rows='' newest earlier kept=no
+    for system in "${SYSTEMS[@]}"; do
+        if [ "$(versions_of "$name" "$system" | wc -l)" -gt 1 ]; then kept=yes; fi
+    done
     for system in "${SYSTEMS[@]}"; do
         newest=$(versions_of "$name" "$system" | head -n 1)
         [ -n "$newest" ] || continue
@@ -65,7 +68,11 @@ program_block() {
         rows+="<tr><th scope=\"row\">${WORDS[system.$system]}</th>"
         rows+="<td class=\"version\" data-label=\"${WORDS[program.version]}\">$(escape "$newest")</td>"
         rows+="<td data-label=\"${WORDS[program.processors]}\">$(processors_of "$name" "$system" "$newest")</td>"
-        if [ -n "$earlier" ]; then rows+="<td data-label=\"${WORDS[program.earlier]}\">$(escape "$earlier")</td>"; else rows+="<td></td>"; fi
+        if [ -n "$earlier" ]; then
+            rows+="<td data-label=\"${WORDS[program.earlier]}\">$(escape "$earlier")</td>"
+        elif [ "$kept" = yes ]; then
+            rows+="<td></td>"
+        fi
         rows+="</tr>"$'\n'
     done
     [ -n "$rows" ] || return 0
@@ -77,7 +84,7 @@ program_block() {
 <p class="links"><a href="$(escape "${PROGRAM[$name.homepage]}")">${WORDS[program.site]}</a> <span>${WORDS[program.licence]} $(escape "${PROGRAM[$name.licence]}")</span></p>
 </div>
 <table>
-<thead><tr><th scope="col">${WORDS[program.system]}</th><th scope="col">${WORDS[program.version]}</th><th scope="col">${WORDS[program.processors]}</th><th scope="col">${WORDS[program.earlier]}</th></tr></thead>
+<thead><tr><th scope="col">${WORDS[program.system]}</th><th scope="col">${WORDS[program.version]}</th><th scope="col">${WORDS[program.processors]}</th>$([ "$kept" = no ] || echo "<th scope=\"col\">${WORDS[program.earlier]}</th>")</tr></thead>
 <tbody>
 $rows</tbody>
 </table>

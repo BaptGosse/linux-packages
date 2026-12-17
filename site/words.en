@@ -11,6 +11,7 @@ programs.none=Nothing is published yet.
 program.system=System
 program.version=Version
 program.processors=Processors
+program.all=All
 program.earlier=Also kept
 program.licence=Licence
 program.site=Website
