@@ -5,7 +5,7 @@
 # Usage: fetch.sh --plan DIR --state DIR --out DIR
 #   --plan   what look.sh wrote
 #   --state  folder with the state.tsv of the last publication, or without it
-#   --out    empty folder: packages/<name>/{rpm,deb,arch,archive}/, packages/accepted.tsv, state.tsv
+#   --out    empty folder: packages/<name>/{rpm,suse,el10,deb,arch,archive}/, packages/accepted.tsv, state.tsv
 #
 # The checks: every file is in SHA256SUMS with that sum, carries a build provenance attestation of the
 # GitHub repository of the program, names the program inside, and every processor of programs.conf is there.
@@ -49,15 +49,15 @@ take() {
     local -a names=() patterns=()
     mapfile -t names < <(cut -f1 "$files")
     printf '%s\n' "${names[@]}" | grep -qx SHA256SUMS || die "the release $tag has no SHA256SUMS"
-    if is_listed rpm "$NAME"; then
-        # This repository is for Fedora: the rpm of another family would win there by its release number.
-        for base in "${names[@]}"; do
-            case $base in
-                *.src.rpm | *[.-]suse[.-]* | *.el[0-9]*.rpm | *.mga[0-9]*.rpm | *.oma[0-9]*.rpm) ;;
-                *.rpm) patterns+=("$base") ;;
-            esac
-        done
-    fi
+    for base in "${names[@]}"; do
+        case $base in
+            *.src.rpm | *.mga[0-9]*.rpm | *.oma[0-9]*.rpm) ;;
+            *[.-]suse[.-]*) if is_listed suse "$NAME"; then patterns+=("$base"); fi ;;
+            *.el10[._]*.rpm) if is_listed el10 "$NAME"; then patterns+=("$base"); fi ;;
+            *.el[0-9]*.rpm) ;;
+            *.rpm) if is_listed rpm "$NAME"; then patterns+=("$base"); fi ;;
+        esac
+    done
     if is_listed deb "$NAME"; then
         for base in "${names[@]}"; do case $base in *.deb) patterns+=("$base") ;; esac; done
     fi
@@ -91,7 +91,8 @@ take() {
         case $base in
             *.rpm)
                 IFS=$TAB read -r name version release arch < <(rpm -qp --nosignature --qf '%{NAME}\t%{VERSION}\t%{RELEASE}\t%{ARCH}\n' "$file" 2>/dev/null) || die "$base is not an rpm package"
-                if [ "$name" = "$NAME" ]; then place "$file" rpm "$name" "$arch" "$name-$version-$release.$arch.rpm"; fi
+                case $base in *[.-]suse[.-]*) system=suse ;; *.el10[._]*) system=el10 ;; *) system=rpm ;; esac
+                if [ "$name" = "$NAME" ]; then place "$file" "$system" "$name" "$arch" "$name-$version-$release.$arch.rpm"; fi
                 ;;
             *.deb)
                 IFS=$TAB read -r name version arch < <(dpkg-deb -W --showformat='${Package}\t${Version}\t${Architecture}\n' "$file") || die "$base is not a deb package"

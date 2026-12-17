@@ -11,10 +11,25 @@ One signed package repository (rpm, deb, pacman) for all the programs of [BaptGo
 The key has this fingerprint, to compare before you trust it: `81F9713FF802032E525D7450016A27829811841F`.
 The page of the repository lists the programs, and how to remove everything. `openstentor` is the example below.
 
-Fedora, Nobara and other rpm systems:
+Fedora, Nobara and other rpm systems of the Fedora family:
 
 ```
 sudo dnf config-manager addrepo --from-repofile=https://packages.baptgosse.eu/rpm/baptgosse.repo
+sudo dnf install baptgosse-release openstentor
+```
+
+openSUSE Leap 16.0 and Tumbleweed (`zypper` shows the key and asks whether to trust it):
+
+```
+sudo zypper addrepo https://packages.baptgosse.eu/rpm-suse/baptgosse.repo
+sudo zypper install baptgosse-release openstentor
+```
+
+AlmaLinux, Rocky Linux, CentOS Stream, RHEL 10 (`dnf` 4 shows the key and asks whether to import it). A program that
+wants `ffmpeg` only recommends it there: it comes from EPEL or RPM Fusion.
+
+```
+sudo dnf config-manager --add-repo https://packages.baptgosse.eu/rpm-el10/baptgosse.repo
 sudo dnf install baptgosse-release openstentor
 ```
 
@@ -50,9 +65,12 @@ deb        = amd64 arm64
 
 What its releases must have:
 
-- the packages, named `salut` inside (the names of the files do not matter): `.rpm`, `.deb`, `.pkg.tar.zst`. Without an
-  Arch package, an archive `salut-<version>-linux-<x86_64|aarch64>.tar.gz` that holds `usr/` is enough, with `arch.depends`;
-- every processor that the entry names. Others are served too when the release has them;
+- the packages, named `salut` inside: `.rpm`, `.deb`, `.pkg.tar.zst`. Without an Arch package, an archive
+  `salut-<version>-linux-<x86_64|aarch64>.tar.gz` that holds `usr/` is enough, with `arch.depends`;
+- for the rpm, the family is read from the name of the file: `.suse.` is for openSUSE, `.el10.` for the RHEL 10 family, any other
+  name for Fedora (the files with `.el9.`, `.mga` or `.oma` are left out). The three builds are not the same package: each goes to its own repository;
+- every processor that the entry names. Others are served too when the release has them. With `rpm`, the openSUSE and RHEL 10
+  packages are taken when the release has them and their absence is no error; a line `suse` or `el10` makes them required;
 - `SHA256SUMS`, with every package in it;
 - a build provenance attestation for each package (`actions/attest-build-provenance` in the workflow that builds them).
 
@@ -62,7 +80,7 @@ To remove a program, remove its entry: its packages leave the repository. Comput
 
 ```
 every hour: look at the latest release of each program  ->  nothing changed: stop
-            take, check, sign  ->  rpm, deb, Arch  ->  check the whole  ->  Pages  ->  keep the tree
+            take, check, sign  ->  rpm (three trees), deb, Arch  ->  check the whole  ->  Pages  ->  keep the tree
 ```
 
 `.github/workflows/publish.yml` runs it, the scripts are in `scripts/`:
@@ -71,7 +89,7 @@ every hour: look at the latest release of each program  ->  nothing changed: sto
 |--------|--------------|
 | `look.sh` | reads the latest published release of each program, and compares it with the last publication. Never a draft; a pre-release only if the entry says so |
 | `fetch.sh` | downloads, then checks `SHA256SUMS`, the provenance (`gh attestation verify --repo`), the name inside each package and the processors |
-| `build.sh` | `rpm`, `deb`, `arch`: adds the new packages to the previous ones, signs, makes the indexes. `check`: verifies every signature, every processor and the size |
+| `build.sh` | `rpm` (Fedora, openSUSE and RHEL 10 family trees), `deb`, `arch`: adds the new packages to the previous ones, signs, makes the indexes. `check`: verifies every signature, every processor, the family of every rpm and the size |
 | `page.sh` | the page, in English and in French ([how it is made](#the-page)), and `programs.tsv`, the list of everything served |
 | `saved-tree.sh` | keeps the last two trees in the release `repository-tree` |
 
@@ -83,6 +101,9 @@ What it guarantees:
 - **Nothing unsigned is published**, nor a tree that lost a package or a processor, nor one over 900 MB (GitHub Pages stops
   at 1 GB). When a check of the whole fails, what is served stays as it was.
 - **A package keeps its bytes** from one publication to the next, unless the program changed it.
+- **The rpm families never meet.** Fedora (`rpm/`), openSUSE (`rpm-suse/`) and the RHEL 10 family (`rpm-el10/`) have their own
+  packages, metadata, `.repo` file and `baptgosse-release`. The check refuses a tree where a package belongs to another family: `dnf`
+  would take the openSUSE build on Fedora, because its release sorts higher. The Fedora addresses are the same as before the other two existed.
 
 By hand: Actions, Publish, Run workflow, or `gh workflow run publish.yml -R BaptGosse/linux-packages`.
 
@@ -124,12 +145,14 @@ name out of `FORMER_REPOSITORIES` while Arch computers may still have the sectio
 ## Try everything
 
 ```
-gh release download v0.2.0 -R BaptGosse/OpenStentor --dir files --pattern '*.rpm' --pattern '*.deb' --pattern '*.pkg.tar.zst' --pattern SHA256SUMS
+gh release download v0.4.0 -R BaptGosse/OpenStentor --dir files --pattern '*.rpm' --pattern '*.deb' --pattern '*.pkg.tar.zst' --pattern SHA256SUMS
 mkdir work && scripts/rehearse.sh work files
 ```
 
-`rehearse.sh` makes three publications with a throwaway key, a made-up GitHub and two made-up programs, then installs,
-updates and moves a Fedora, a Debian and an Arch container. It needs podman, and about fifteen minutes.
+`rehearse.sh` makes three publications with a throwaway key, a made-up GitHub and three made-up programs, then installs,
+updates and moves a Fedora, a Debian, an Arch, an openSUSE Tumbleweed and an AlmaLinux 10 container, one at a time. The release must be
+one that has the Fedora and the openSUSE rpm (0.4.0 does; the RHEL 10 family is tried with a made-up program).
+It needs podman, and about thirty minutes.
 
 ## What the owner does by hand
 
@@ -162,9 +185,17 @@ Un seul dépôt de paquets signé (rpm, deb, pacman) pour tous les programmes de
 On l’ajoute une fois, puis la mise à jour habituelle du système suffit. Les commandes sont [plus haut](#use-it) et sur la
 [page en français](https://packages.baptgosse.eu/fr/).
 
+**Systèmes** : Fedora et Nobara (`/rpm/`, adresses inchangées), openSUSE Leap 16.0 et Tumbleweed (`/rpm-suse/`, `zypper`),
+AlmaLinux, Rocky Linux, CentOS Stream et RHEL 10 (`/rpm-el10/`, `dnf`), Debian et dérivés, Arch et dérivés. Chaque famille rpm a
+son propre dépôt, sa propre clé publique, son fichier `.repo` et son `baptgosse-release` : un paquet d’une autre famille ne doit
+jamais se trouver dans le même dépôt, et la vérification de chaque publication le refuse. Sur la famille RHEL, `ffmpeg` vient
+d’EPEL ou de RPM Fusion et n’est que recommandé.
+
 **Ajouter un programme** : une entrée dans [programs.conf](programs.conf), puis pousser. Rien d’autre. Ses versions
 publiées sur GitHub doivent contenir les paquets (`.rpm`, `.deb`, `.pkg.tar.zst`), un fichier `SHA256SUMS` qui les cite tous, et
-l’attestation de provenance de chacun. Un programme peut n’exister que pour un système ou un processeur.
+l’attestation de provenance de chacun. Un programme peut n’exister que pour un système ou un processeur. Pour les rpm, la famille
+se lit dans le nom du fichier (`.suse.`, `.el10.`, sinon Fedora) ; l’absence d’un rpm openSUSE ou RHEL 10 n’est pas une erreur, sauf si
+l’entrée le demande par une ligne `suse` ou `el10`.
 
 **Ce qui se passe** : toutes les heures, le dépôt regarde la dernière version publiée de chaque programme. Si rien n’a
 changé, il s’arrête. Sinon il prend les paquets, les vérifie, les signe et les publie. Un programme qui échoue à une vérification

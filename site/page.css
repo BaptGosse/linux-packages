@@ -78,7 +78,9 @@ html:not(.js) .system + .system { margin-top: 2.5rem; }
 .js .system { scroll-margin-top: 100vh; }
 .js[data-system='rpm'] .system:not(#rpm),
 .js[data-system='deb'] .system:not(#deb),
-.js[data-system='arch'] .system:not(#arch) { display: none; }
+.js[data-system='arch'] .system:not(#arch),
+.js[data-system='suse'] .system:not(#suse),
+.js[data-system='el10'] .system:not(#el10) { display: none; }
 
 .system h3 { margin-bottom: 0.7rem; font-size: clamp(0.95rem, 0.85rem + 0.5vw, 1.0625rem); font-weight: 600; letter-spacing: 0; }
 @media (min-width: 60rem) { .js .system h3 { position: absolute; right: calc(var(--edge) + var(--inner)); top: clamp(2rem, 3.5vw, 2.9rem); margin: 0; line-height: 2.1rem; } }

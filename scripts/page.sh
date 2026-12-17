@@ -2,7 +2,7 @@
 # Writes the page of the repository in a tree: index.html, fr/index.html, the files they need, the public key
 # and programs.tsv, the list of everything served.
 #
-# Usage: page.sh TREE     (the assembled tree, with rpm/, deb/ and arch/)
+# Usage: page.sh TREE     (the assembled tree, with rpm/, rpm-suse/, rpm-el10/, deb/ and arch/)
 # The texts are in site/words.en and site/words.fr, the programs in programs.conf, the versions in the tree.
 # site/house.css, house.js, signature.svg and manrope.woff2 are shared with the repository BaptGosse/helm.
 set -euo pipefail
@@ -12,7 +12,7 @@ load_settings
 load_programs
 
 TREE=${1:?usage: page.sh TREE}
-[ -d "$TREE/rpm" ] && [ -d "$TREE/deb" ] && [ -d "$TREE/arch" ] || die "$TREE is not an assembled tree"
+[ -d "$TREE/rpm" ] && [ -d "$TREE/rpm-suse" ] && [ -d "$TREE/rpm-el10" ] && [ -d "$TREE/deb" ] && [ -d "$TREE/arch" ] || die "$TREE is not an assembled tree"
 CONTENTS=$(tree_contents "$TREE")
 declare -A WORDS=()
 
@@ -114,6 +114,17 @@ pick_block() {
     echo "</fieldset>"
 }
 
+# True when a package of the RHEL 10 family tree recommends ffmpeg and none requires it: only then the page says so.
+el10_recommends_ffmpeg() {
+    local file found=no
+    while IFS= read -r file; do
+        [[ $(basename "$file") == "$RELEASE_PACKAGE_NAME"-* ]] && continue
+        if rpm -qp --requires "$file" 2>/dev/null | grep -q ffmpeg; then return 1; fi
+        if rpm -qp --recommends "$file" 2>/dev/null | grep -q ffmpeg; then found=yes; fi
+    done < <(tree_packages "$TREE" el10)
+    [ "$found" = yes ]
+}
+
 # The commands of one system. They are the ones of README.md.
 system_block() {
     local system=$1 base=$REPOSITORY_BASE_URL id=$REPOSITORY_ID release=$RELEASE_PACKAGE_NAME fpr=$REPOSITORY_KEY_FINGERPRINT first add install
@@ -127,6 +138,14 @@ system_block() {
         deb)
             add="sudo curl -fsSL --create-dirs -o /etc/apt/keyrings/$id.gpg $base/deb/$id.gpg -o /etc/apt/sources.list.d/$id.sources $base/deb/$id.sources"
             install="sudo apt update && sudo apt install $release @"
+            ;;
+        suse)
+            add="sudo zypper addrepo $base/rpm-suse/$id.repo"
+            install="sudo zypper install $release @"
+            ;;
+        el10)
+            add="sudo dnf config-manager --add-repo $base/rpm-el10/$id.repo"
+            install="sudo dnf install $release @"
             ;;
         arch)
             add="curl -fsSL $base/arch/$id.asc | sudo pacman-key --add - && sudo pacman-key --lsign-key $fpr && sudo pacman -U $base/arch/$release.pkg.tar.zst"
@@ -146,6 +165,19 @@ system_block() {
             ticket "${WORDS[rpm.atomic]}" "sudo curl -fsSLo /etc/yum.repos.d/$id.repo $base/rpm/$id.repo && rpm-ostree install $release @" "$first"
             ticket "${WORDS[rpm.old]}" "sudo dnf config-manager --add-repo $base/rpm/$id.repo"
             echo "</details>"
+            echo "<details><summary>${WORDS[remove]}</summary>"
+            ticket '' "sudo dnf remove @ $release" "$first"
+            ;;
+        suse)
+            echo "<p>${WORDS[suse.ask]}</p>"
+            echo "<div class=\"more\">"
+            echo "<details><summary>${WORDS[remove]}</summary>"
+            ticket '' "sudo zypper remove @ $release" "$first"
+            ;;
+        el10)
+            echo "<p>${WORDS[rpm.ask]}</p>"
+            if el10_recommends_ffmpeg; then echo "<p>${WORDS[el10.ffmpeg]}</p>"; fi
+            echo "<div class=\"more\">"
             echo "<details><summary>${WORDS[remove]}</summary>"
             ticket '' "sudo dnf remove @ $release" "$first"
             ;;

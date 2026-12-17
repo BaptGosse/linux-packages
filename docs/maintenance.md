@@ -69,6 +69,35 @@ revision never has two contents.
 
 Keep the secret primary key, its revocation certificate and the passphrase offline, in two places.
 
+## The rpm families
+
+Three rpm trees, three metadata, one key. The family of a file comes from its name in the release of the program (`fetch.sh`):
+
+| Tree | Address of the `.repo` file | File name | Client |
+|------|-----------------------------|-----------|--------|
+| `rpm/` | `/rpm/baptgosse.repo` | anything else (Fedora) | `dnf` 5 |
+| `rpm-suse/` | `/rpm-suse/baptgosse.repo` | `*.suse.*` | `zypper` (Leap 16.0, Tumbleweed) |
+| `rpm-el10/` | `/rpm-el10/baptgosse.repo` | `*.el10.*` | `dnf` 4 (AlmaLinux, Rocky, CentOS Stream, RHEL 10) |
+
+They must stay apart: `dnf` on Fedora would take the openSUSE build of a version, which sorts higher. `build.sh check` refuses a package
+in the wrong tree. The Fedora tree and its release package are made by `release-package.sh`, which does not change: a change of that
+file asks for a new `REPOSITORY_CONFIG_REVISION`, and so for a new `baptgosse-release` on every Fedora computer. The other two trees are made by
+`release-package-families.sh`, which can change without touching Fedora; it asks for the new revision only for them.
+
+A program without a `suse` or `el10` line is simply absent from that tree when its release has no such file (0.4.0 of OpenStentor has no
+`.el10.`). The page lists a system only when a program is served on it. The line `suse = x86_64 aarch64` makes the packages required:
+the program is refused until its release has them.
+
+The RHEL 10 note about `ffmpeg` (EPEL or RPM Fusion) appears on the page only when a package of that tree recommends `ffmpeg` and none requires it.
+
+**Another rpm family** (for example `el11`): a name in `SYSTEMS` and `tree_dir` of `scripts/lib.sh`, a case in `fetch.sh`, `family_repo_path` of
+`release-package-families.sh`, the loops of `build.sh` (`step_rpm`, `step_check`), `page.sh`, the words and the rehearsal. Add the folder to
+`saved-tree.sh` too, or the tree is not kept.
+
+Other package systems are not built yet. An Alpine tree (an `APKINDEX.tar.gz` signed with an RSA key in PEM, a different key from the GPG one)
+and a Void tree (`xbps-rindex`, with its own RSA key and a signature per index and per package) each need a new signing key, kept as a secret
+of the repository next to the GPG one, and a run of their own tools in a container of their system.
+
 ## The domain
 
 A CNAME that points to GitHub Pages can be claimed by anyone who sets it as the domain of their own repository, when
@@ -100,6 +129,6 @@ To stop everything without taking it offline: `gh variable set PUBLISH --body fa
 
 ## Room
 
-A program that weighs 20 MB per package, built for two rpm, five deb and two Arch processors, takes about 190 MB per
-version: GitHub Pages has room for four or five such versions, all programs together. Keep one version of the heavy
+A program that weighs 20 MB per package, built for two processors in each of the three rpm families, five deb and two Arch processors,
+takes about 260 MB per version: GitHub Pages has room for three such versions, all programs together. Keep one version of the heavy
 programs, or leave out the processors that nobody uses.

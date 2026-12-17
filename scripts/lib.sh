@@ -4,7 +4,7 @@
 SCRIPTS_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ROOT_DIR=$(cd "$SCRIPTS_DIR/.." && pwd)
 TAB=$'\t'
-SYSTEMS=(rpm deb arch)
+SYSTEMS=(rpm deb arch suse el10)
 
 die() {
     printf 'error: %s\n' "$*" >&2
@@ -75,11 +75,11 @@ load_programs() {
             is_release_name "$name" && die "programs.conf:$number: $name is the name of a package of the repository itself"
             PROGRAMS+=("$name")
             PROGRAM[$name.name]=$name
-        elif [[ -n $name && $line =~ ^[[:space:]]*([a-z.]+)[[:space:]]*=[[:space:]]*(.*[^[:space:]])[[:space:]]*$ ]]; then
+        elif [[ -n $name && $line =~ ^[[:space:]]*([a-z0-9.]+)[[:space:]]*=[[:space:]]*(.*[^[:space:]])[[:space:]]*$ ]]; then
             key=${BASH_REMATCH[1]}
             value=${BASH_REMATCH[2]}
             case $key in
-                repository | title | summary | summary.fr | licence | homepage | rpm | deb | arch | versions | prereleases | arch.depends) ;;
+                repository | title | summary | summary.fr | licence | homepage | rpm | suse | el10 | deb | arch | versions | prereleases | arch.depends) ;;
                 *) die "programs.conf:$number: unknown setting $key" ;;
             esac
             [ -z "${PROGRAM[$name.$key]:-}" ] || die "programs.conf:$number: $key is there twice for $name"
@@ -97,8 +97,8 @@ check_program() {
         [ -n "${PROGRAM[$name.$key]:-}" ] || die "programs.conf: $name has no $key"
     done
     [[ ${PROGRAM[$name.repository]} =~ ^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$ ]] || die "programs.conf: $name: repository must be OWNER/NAME"
-    [ -n "${PROGRAM[$name.rpm]:-}${PROGRAM[$name.deb]:-}${PROGRAM[$name.arch]:-}" ] || die "programs.conf: $name exists for no system: give rpm, deb or arch"
-    for key in rpm deb arch arch.depends; do
+    [ -n "${PROGRAM[$name.rpm]:-}${PROGRAM[$name.suse]:-}${PROGRAM[$name.el10]:-}${PROGRAM[$name.deb]:-}${PROGRAM[$name.arch]:-}" ] || die "programs.conf: $name exists for no system: give rpm, deb or arch"
+    for key in rpm suse el10 deb arch arch.depends; do
         [[ ${PROGRAM[$name.$key]:-} =~ ^[A-Za-z0-9_.+\ -]*$ ]] || die "programs.conf: $name: $key must be words separated by spaces"
     done
     : "${PROGRAM[$name.title]:=$name}"
@@ -114,14 +114,18 @@ check_program() {
 # Changes when a setting of the program that decides what is taken from its releases changes.
 program_entry() {
     local name=$1 key
-    for key in repository rpm deb arch prereleases arch.depends licence summary homepage; do
+    for key in repository rpm suse el10 deb arch prereleases arch.depends licence summary homepage; do
         printf '%s=%s\n' "$key" "${PROGRAM[$name.$key]:-}"
     done | sha256sum | cut -c1-16
 }
 
-# True when the program is in the list for this system.
+# True when the program is in the list for this system. A program with an rpm line is also taken for suse and el10
+# when its release has them, and need not have them.
 is_listed() {
-    [ -n "${PROGRAM[$2.$1]:-}" ]
+    case $1 in
+        suse | el10) [ -n "${PROGRAM[$2.$1]:-}${PROGRAM[$2.rpm]:-}" ] ;;
+        *) [ -n "${PROGRAM[$2.$1]:-}" ] ;;
+    esac
 }
 
 former_ids() {
@@ -191,11 +195,25 @@ list_files() {
     find "$folder" -type f "$@" | sort
 }
 
+# The folder of a system in a tree. The three rpm families never share one: a package of another family would win in
+# dnf by its release number.
+tree_dir() {
+    case $1 in
+        suse) echo rpm-suse ;;
+        el10) echo rpm-el10 ;;
+        *) echo "$1" ;;
+    esac
+}
+
+is_rpm_system() {
+    case $1 in rpm | suse | el10) return 0 ;; *) return 1 ;; esac
+}
+
 # The packages of one system in a tree.
 tree_packages() {
     local tree=$1 system=$2
     case $system in
-        rpm) list_files "$tree/rpm" -mindepth 2 -name '*.rpm' ;;
+        rpm | suse | el10) list_files "$tree/$(tree_dir "$system")" -mindepth 2 -name '*.rpm' ;;
         deb) list_files "$tree/deb/pool" -name '*.deb' ;;
         arch) list_files "$tree/arch" -mindepth 2 -name '*.pkg.tar.zst' ;;
     esac
@@ -214,7 +232,7 @@ tree_contents() {
 
 words_of() {
     case $1 in
-        rpm) printf '%s\n' "$RPM_ARCHES" ;;
+        rpm | suse | el10) printf '%s\n' "$RPM_ARCHES" ;;
         deb) printf '%s\n' "$DEB_ARCHES" ;;
         arch) printf '%s\n' "$ARCH_ARCHES" ;;
     esac
@@ -235,7 +253,7 @@ served_arches() {
         done
         case $system in
             deb) [ ! -d "$previous/deb/dists/stable/main" ] || find "$previous/deb/dists/stable/main" -mindepth 1 -maxdepth 1 -type d -name 'binary-*' -printf '%f\n' | sed 's/^binary-//' ;;
-            *) [ ! -d "$previous/$system" ] || find "$previous/$system" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' ;;
+            *) [ ! -d "$previous/$(tree_dir "$system")" ] || find "$previous/$(tree_dir "$system")" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' ;;
         esac
     } | grep -vxE 'noarch|all|any' | sort -u
 }

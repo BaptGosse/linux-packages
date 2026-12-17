@@ -59,7 +59,7 @@ case ${1:-} in
         saved=$(mktemp -d)/$file
         gh release download "$TAG" -R "$PROJECT_REPOSITORY" --pattern "$file" --output "$saved" --clobber || die "cannot download $file"
         echo "$sum  $saved" | sha256sum --check --quiet || die "$file is damaged"
-        if tar -tf "$saved" | grep -qvE '^(rpm|deb|arch)(/|$)'; then die "$file holds something else than rpm, deb and arch"; fi
+        if tar -tf "$saved" | grep -qvE '^(rpm|rpm-suse|rpm-el10|deb|arch)(/|$)'; then die "$file holds something else than the rpm, deb and Arch trees"; fi
         tar -xf "$saved" -C "$dir" --no-same-owner
         note "previous tree: $file"
         ;;
@@ -70,13 +70,13 @@ case ${1:-} in
         if ! gh release view "$TAG" -R "$PROJECT_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$TAG" -R "$PROJECT_REPOSITORY" --prerelease \
                 --title "Repository tree (read by the workflow, not to install from)" \
-                --notes "The last trees of the rpm, deb and Arch repositories and their state. The Publish workflow reads and writes them: do not remove them."
+                --notes "The last trees of the rpm (Fedora, openSUSE, RHEL 10 family), deb and Arch repositories and their state. The Publish workflow reads and writes them: do not remove them."
         fi
         grep -v "^tree$TAB" "$state" >"$work/state-$id.tsv" || true
         if [ "$tree" = same ]; then
             grep "^tree$TAB" "$state" >>"$work/state-$id.tsv" || die "the state names no tree to keep"
         else
-            tar -C "$tree" -cf "$work/repositories-$id.tar" rpm deb arch
+            tar -C "$tree" -cf "$work/repositories-$id.tar" rpm rpm-suse rpm-el10 deb arch
             gh release upload "$TAG" "$work/repositories-$id.tar" -R "$PROJECT_REPOSITORY"
             printf 'tree\t%s\t%s\n' "repositories-$id.tar" "$(sha256sum "$work/repositories-$id.tar" | cut -d' ' -f1)" >>"$work/state-$id.tsv"
         fi

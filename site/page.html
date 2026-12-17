@@ -21,7 +21,7 @@
 		theme = localStorage.getItem('theme');
 		system = localStorage.getItem('system');
 	} catch {}
-	const guess = /ubuntu|debian|mint|pop!/i.test(agent) ? 'deb' : /arch linux|manjaro|endeavour/i.test(agent) ? 'arch' : /fedora|nobara|red hat|suse/i.test(agent) ? 'rpm' : '';
+	const guess = /ubuntu|debian|mint|pop!/i.test(agent) ? 'deb' : /arch linux|manjaro|endeavour/i.test(agent) ? 'arch' : /suse/i.test(agent) ? 'suse' : /alma|rocky|centos|red hat|rhel/i.test(agent) ? 'el10' : /fedora|nobara/i.test(agent) ? 'rpm' : '';
 	root.classList.add('js');
 	root.dataset.theme = /^(light|dark)$/.test(theme) ? theme : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 	root.dataset.system = [location.hash.slice(1), system, guess].find((name) => served.includes(name)) || served[0];

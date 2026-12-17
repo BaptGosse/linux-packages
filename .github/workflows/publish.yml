@@ -1,7 +1,7 @@
 name: Publish
 
 # Looks every hour at the latest release of each program of programs.conf. When something changed, takes the
-# packages, checks them, rebuilds the signed rpm, deb and Arch repositories and serves them with Pages.
+# packages, checks them, rebuilds the signed rpm (Fedora, openSUSE, RHEL 10 family), deb and Arch repositories and serves them with Pages.
 #
 # A program that fails a check is refused: what it served stays, the others are published, and the run ends
 # red so that the owner is told. The tree and its state are kept in the release repository-tree; they are
@@ -170,7 +170,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: output-rpm
-          path: out/rpm
+          path: out
           retention-days: 1
           if-no-files-found: error
 
@@ -268,7 +268,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: output-rpm
-          path: tree/rpm
+          path: tree
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: output-deb
