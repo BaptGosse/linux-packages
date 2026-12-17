@@ -1,0 +1,384 @@
+name: Publish
+
+# Looks every hour at the latest release of each program of programs.conf. When something changed, takes the
+# packages, checks them, rebuilds the signed rpm, deb and Arch repositories and serves them with Pages.
+#
+# A program that fails a check is refused: what it served stays, the others are published, and the run ends
+# red so that the owner is told. The tree and its state are kept in the release repository-tree; they are
+# saved only after the deployment, so that a run that stops half way is done again an hour later.
+#
+# Nothing runs by itself before the repository variable PUBLISH is "true". A run started by hand before that
+# builds and checks everything and leaves the tree in the artifact output-tree, without publishing.
+#
+# Secrets: REPOSITORY_SIGNING_KEY, REPOSITORY_SIGNING_PASSPHRASE. See README.md.
+on:
+  schedule:
+    - cron: '17 * * * *'
+  push:
+    branches: [main]
+    paths:
+      - programs.conf
+      - settings.env
+      - scripts/**
+      - site/**
+  repository_dispatch:
+    types: [release]
+  workflow_dispatch:
+    inputs:
+      everything:
+        description: "Take every program again, even unchanged"
+        type: boolean
+        default: false
+      from_nothing:
+        description: "Start from nothing: the saved tree is lost and will not come back"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  look:
+    name: What changed
+    if: vars.PUBLISH == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      changed: ${{ steps.look.outputs.changed }}
+      base: ${{ steps.look.outputs.base }}
+      quiet_days: ${{ steps.quiet.outputs.days }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/check-settings.sh
+      - name: Last state
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALLOW_NEW_TREE: ${{ inputs.from_nothing && 'yes' || 'no' }}
+        run: scripts/saved-tree.sh state look/previous
+      - id: look
+        name: Look at the releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALL: ${{ inputs.everything && '--all' || '' }}
+        run: scripts/look.sh --state look/previous --out look/plan ${ALL:+"$ALL"}
+      - id: quiet
+        name: Days since the last commit
+        run: echo "days=$(( ($(date +%s) - $(git log -1 --format=%ct)) / 86400 ))" >> "$GITHUB_OUTPUT"
+      - if: steps.look.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: look
+          path: look
+          retention-days: 3
+          if-no-files-found: error
+
+  fetch:
+    name: Take and check the packages
+    needs: look
+    if: needs.look.outputs.changed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    container: registry.fedoraproject.org/fedora:44
+    permissions:
+      contents: read
+      attestations: read
+    outputs:
+      build: ${{ steps.fetch.outputs.build }}
+      remember: ${{ steps.fetch.outputs.remember }}
+      refused: ${{ steps.fetch.outputs.refused }}
+    steps:
+      - name: Install tools
+        run: dnf install -y git gh rpm dpkg tar zstd findutils diffutils
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: look
+          path: look
+      - name: The address exists
+        if: vars.PUBLISH == 'true'
+        run: scripts/check-settings.sh --for-publication
+      - id: fetch
+        name: Take and check the packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p look/previous
+          scripts/fetch.sh --plan look/plan --state look/previous --out fetched
+      - name: Previous tree
+        if: steps.fetch.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          scripts/saved-tree.sh tree look/previous
+          touch look/previous/PREVIOUS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: state
+          path: fetched/state.tsv
+          retention-days: 3
+          if-no-files-found: error
+      - if: steps.fetch.outputs.build == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: input-packages
+          path: fetched/packages
+          retention-days: 1
+          if-no-files-found: error
+      - if: steps.fetch.outputs.build == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: input-previous
+          path: look/previous
+          retention-days: 1
+          if-no-files-found: error
+
+  rpm:
+    name: rpm repository
+    needs: fetch
+    if: needs.fetch.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container: registry.fedoraproject.org/fedora:44
+    steps:
+      - name: Install tools
+        run: dnf install -y git createrepo_c rpm-build rpm-sign gnupg2 findutils diffutils
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: input-packages
+          path: packages
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: input-previous
+          path: previous
+      - name: Build and sign
+        env:
+          REPOSITORY_SIGNING_KEY: ${{ secrets.REPOSITORY_SIGNING_KEY }}
+          REPOSITORY_SIGNING_PASSPHRASE: ${{ secrets.REPOSITORY_SIGNING_PASSPHRASE }}
+          RESIGN_OLD: ${{ vars.RESIGN_OLD }}
+        run: scripts/build.sh rpm --packages packages --previous previous --out out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: output-rpm
+          path: out/rpm
+          retention-days: 1
+          if-no-files-found: error
+
+  deb:
+    name: deb repository
+    needs: fetch
+    if: needs.fetch.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container: docker.io/library/debian:stable-slim
+    steps:
+      - name: Install tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends apt-utils gnupg gpgv xz-utils ca-certificates git
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: input-packages
+          path: packages
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: input-previous
+          path: previous
+      - name: Build and sign
+        env:
+          REPOSITORY_SIGNING_KEY: ${{ secrets.REPOSITORY_SIGNING_KEY }}
+          REPOSITORY_SIGNING_PASSPHRASE: ${{ secrets.REPOSITORY_SIGNING_PASSPHRASE }}
+        run: scripts/build.sh deb --packages packages --previous previous --out out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: output-deb
+          path: out/deb
+          retention-days: 1
+          if-no-files-found: error
+
+  arch:
+    name: Arch repository
+    needs: fetch
+    if: needs.fetch.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container: docker.io/library/archlinux:base-devel
+    steps:
+      - name: Install tools
+        run: pacman -Syu --noconfirm --needed git zstd gnupg util-linux
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: input-packages
+          path: packages
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: input-previous
+          path: previous
+      - name: Build and sign
+        env:
+          REPOSITORY_SIGNING_KEY: ${{ secrets.REPOSITORY_SIGNING_KEY }}
+          REPOSITORY_SIGNING_PASSPHRASE: ${{ secrets.REPOSITORY_SIGNING_PASSPHRASE }}
+          RESIGN_OLD: ${{ vars.RESIGN_OLD }}
+        run: scripts/build.sh arch --packages packages --previous previous --out out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: output-arch
+          path: out/arch
+          retention-days: 1
+          if-no-files-found: error
+
+  assemble:
+    name: Check the whole tree and write the page
+    needs: [rpm, deb, arch]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container: registry.fedoraproject.org/fedora:44
+    outputs:
+      index: ${{ steps.index.outputs.sum }}
+    steps:
+      - name: Install tools
+        run: dnf install -y git rpm gnupg2 tar findutils diffutils
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: input-packages
+          path: packages
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: input-previous
+          path: previous
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: output-rpm
+          path: tree/rpm
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: output-deb
+          path: tree/deb
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: output-arch
+          path: tree/arch
+      - name: Check signatures, processors, size and what was served
+        run: scripts/build.sh check --packages packages --previous previous --out tree
+      - run: scripts/page.sh tree
+      - id: index
+        run: echo "sum=$(sha256sum tree/deb/dists/stable/InRelease | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: output-tree
+          path: tree
+          retention-days: 3
+          if-no-files-found: error
+      - if: vars.PUBLISH == 'true'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: tree
+          retention-days: 1
+
+  deploy:
+    name: Serve it
+    needs: [look, assemble]
+    if: vars.PUBLISH == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ needs.look.outputs.base }}
+    steps:
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      - name: The address serves the new tree
+        env:
+          BASE: ${{ needs.look.outputs.base }}
+          WANTED: ${{ needs.assemble.outputs.index }}
+        run: |
+          for attempt in $(seq 1 40); do
+            served=$(curl -fsSL "$BASE/deb/dists/stable/InRelease" | sha256sum | cut -d' ' -f1) || served=none
+            if [ "$served" = "$WANTED" ]; then echo "$BASE serves the new tree"; exit 0; fi
+            echo "attempt $attempt: not yet"
+            sleep 20
+          done
+          echo "::error::$BASE does not serve the new tree. Check the custom domain in Settings, Pages, and its DNS record."
+          exit 1
+
+  save:
+    name: Keep the tree and its state
+    needs: [fetch, deploy]
+    if: ${{ !cancelled() && vars.PUBLISH == 'true' && (needs.deploy.result == 'success' || needs.fetch.outputs.remember == 'true') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: state
+          path: state
+      - if: needs.deploy.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: output-tree
+          path: tree
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TREE: ${{ needs.deploy.result == 'success' && 'tree' || 'same' }}
+          ID: ${{ github.run_id }}-${{ github.run_attempt }}
+        run: scripts/saved-tree.sh save state/state.tsv "$TREE" "$ID"
+
+  refused:
+    name: Refused programs
+    needs: [fetch, save]
+    if: ${{ !cancelled() && needs.fetch.outputs.refused != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          REFUSED: ${{ needs.fetch.outputs.refused }}
+        run: |
+          echo "::error::Refused: $REFUSED. What they served stays. The reasons are in the summary of this run; they are tried again tomorrow, at their next release, or by hand."
+          exit 1
+
+  # GitHub stops the schedule of a public repository after 60 days without activity: a commit counts as one.
+  stay-awake:
+    name: Keep the schedule alive
+    needs: look
+    if: fromJSON(needs.look.outputs.quiet_days || '0') >= 45 && vars.PUBLISH == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          path=.github/last-quiet-day
+          sum=$(gh api "repos/$GH_REPO/contents/$path" --jq .sha 2>/dev/null) || sum=
+          today=$(date -u +%F)
+          arguments=(-f "message=Keep the schedule alive" -f "content=$(echo "$today" | base64 -w0)")
+          if [ -n "$sum" ]; then arguments+=(-f "sha=$sum"); fi
+          gh api -X PUT "repos/$GH_REPO/contents/$path" "${arguments[@]}" --jq .commit.sha
