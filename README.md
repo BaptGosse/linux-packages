@@ -134,9 +134,9 @@ Once, in this order:
 
 Then: the [renewal of the key](docs/maintenance.md#expiry-and-renewal), three months before the date, and the runs that end red.
 
-Before the DNS record exists, the address of GitHub works as well:
-`scripts/set-setting.sh REPOSITORY_BASE_URL https://baptgosse.github.io/linux-packages`, commit, push. The same command with
-the final address moves everybody later. GitHub also redirects the first to the second.
+Before the DNS record exists, the address of GitHub works as well, as long as the custom domain is left empty in step 2:
+`scripts/set-setting.sh REPOSITORY_BASE_URL https://baptgosse.github.io/linux-packages`, commit, push. Once the domain is set and
+answers, the same command with the final address moves everybody, and GitHub redirects the first address to the second.
 
 GitHub stops the schedule of a public repository after 60 days without a commit: the workflow makes one after 45
 quiet days (`.github/last-quiet-day`). If a rule of the branch forbids it, GitHub sends an email before it stops, and
