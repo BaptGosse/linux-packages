@@ -116,9 +116,9 @@ take() {
     done
 }
 
+need gh rpm dpkg-deb tar zstd sha256sum
 if [ "${1:-}" = take ]; then
     shift
-    need gh rpm dpkg-deb tar zstd sha256sum
     take "$@"
     exit 0
 fi
