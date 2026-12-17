@@ -4,63 +4,132 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#fffaf8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#151515" media="(prefers-color-scheme: dark)">
 <title>{{title}}</title>
 <meta name="description" content="{{lead}}">
 <link rel="alternate" hreflang="{{other.lang}}" href="{{other.href}}">
-<link rel="stylesheet" href="{{root}}page.css">
 <link rel="icon" href="{{root}}icon.svg" type="image/svg+xml">
+<script>
+(() => {
+	if ('{{lang}}' === 'en' && !/[?&]lang=/.test(location.search) && /^fr/i.test(navigator.language)) location.replace('fr/' + location.hash);
+	const root = document.documentElement;
+	const served = '{{SERVED}}'.split(' ');
+	const agent = navigator.userAgent;
+	let theme, system;
+	try {
+		theme = localStorage.getItem('theme');
+		system = localStorage.getItem('system');
+	} catch {}
+	const guess = /ubuntu|debian|mint|pop!/i.test(agent) ? 'deb' : /arch linux|manjaro|endeavour/i.test(agent) ? 'arch' : /fedora|nobara|red hat|suse/i.test(agent) ? 'rpm' : '';
+	root.classList.add('js');
+	root.dataset.theme = /^(light|dark)$/.test(theme) ? theme : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+	root.dataset.system = [location.hash.slice(1), system, guess].find((name) => served.includes(name)) || served[0];
+})();
+</script>
+<link rel="preload" href="{{root}}manrope.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{root}}house.css">
+<link rel="stylesheet" href="{{root}}page.css">
+<script src="{{root}}house.js" defer></script>
 </head>
 <body>
+<svg class="sprite" aria-hidden="true" focusable="false">
+<symbol id="signature" viewBox="0 0 1400 623">{{SIGNATURE}}</symbol>
+<symbol id="corner" viewBox="0 0 48 48"><path d="M9 0H38a8 8 0 0 1 0 16H29.5A14.5 14.5 0 0 1 16 29.5V38a8 8 0 0 1-16 0V9a9 9 0 0 1 9-9z"/><g class="rivet"><circle cx="37.5" cy="8" r="2.6"/><circle cx="8" cy="37.5" r="2.6"/></g></symbol>
+<symbol id="latch" viewBox="0 0 80 60"><rect width="80" height="60" rx="7"/><g class="rivet"><circle cx="8" cy="8" r="2.4"/><circle cx="72" cy="8" r="2.4"/><circle cx="8" cy="52" r="2.4"/><circle cx="72" cy="52" r="2.4"/><circle cx="40" cy="30" r="24"/></g><g class="wing"><rect x="19" y="24.5" width="42" height="11" rx="5.5"/><circle cx="40" cy="30" r="9"/></g></symbol>
+<symbol id="castor" viewBox="0 0 64 52"><path d="M4 0H60V7H52L42 34H22L12 7H4z"/><circle cx="32" cy="34" r="18"/><circle class="rivet" cx="32" cy="34" r="5"/></symbol>
+<symbol id="lamp" viewBox="0 0 40 64"><circle class="halo" cx="20" cy="13" r="12.5"/><circle class="lamp-bulb" cx="20" cy="13" r="5.2"/><path d="M20 4.5c5.6.2 8.6 4 8.5 8.8-.1 4.6-3.3 7.9-8.4 8M20 4.5c-5.4.3-8.7 4.1-8.6 8.7.1 4.8 3.4 8 8.5 8.1M17 21.4h6l-.4 3.4h-5.2zM20 25c.3 8.5-.2 17.6.1 26M20.1 50.5 9 62.2M20.1 50.5 31.4 62M20.1 50.5l.3 11.8"/><path class="lamp-fine" d="M20 4.4c-2 2.6-2.3 13.6.1 16.9M20 4.4c2.1 2.8 2.2 13.8 0 16.9M12.3 13.2c5 .9 10.6.9 15.5-.1"/></symbol>
+</svg>
 <a class="skip" href="#add">{{skip}}</a>
-<header>
-<nav aria-label="{{nav.label}}">
-<a href="#programs">{{nav.programs}}</a>
-<a href="#add">{{nav.add}}</a>
-<a href="#key">{{nav.key}}</a>
-<a class="language" href="{{other.href}}" lang="{{other.lang}}" hreflang="{{other.lang}}">{{other.name}}</a>
+<header class="top wrap">
+<nav class="doors" aria-label="{{doors.label}}">
+<a aria-current="page">{{doors.packages}}</a>
+<a href="{{doors.helm.href}}">{{doors.helm}}</a>
 </nav>
-<h1>{{title}}</h1>
-<p class="lead">{{lead}}</p>
-<svg class="print" viewBox="0 0 400 64" preserveAspectRatio="none" aria-hidden="true" focusable="false">{{BARS}}</svg>
+<div class="tools">
+<nav class="lang" aria-label="{{languages}}">{{LANGUAGES}}</nav>
+<button class="ghost-light" type="button" aria-label="{{dark}}" title="{{dark}}"><svg class="lamp" width="25" height="40" viewBox="0 0 40 64" aria-hidden="true"><use href="#lamp"/></svg></button>
+</div>
 </header>
 <main>
-<section id="programs" aria-labelledby="programs-title">
-<h2 id="programs-title">{{programs.title}}</h2>
-{{PROGRAMS}}
-</section>
-<section id="add" aria-labelledby="add-title">
-<h2 id="add-title">{{add.title}}</h2>
-<p class="intro">{{add.intro}}</p>
+<div class="wrap">
+<div class="case">
+<div class="lid">
+<h1><svg class="signature" viewBox="0 0 1400 623" role="img" aria-label="BaptGosse"><use href="#signature"/></svg> <span>{{heading}}</span></h1>
+<p class="lead">{{lead}}</p>
+</div>
+<section class="base" id="add" aria-labelledby="add-title">
+<h2 id="add-title" class="visually-hidden">{{add.title}}</h2>
 {{SYSTEMS}}
 </section>
-<section id="key" aria-labelledby="key-title">
-<h2 id="key-title">{{key.title}}</h2>
-<div class="columns">
+{{HARDWARE}}
+</div>
+</div>
+<section class="scene wrap" id="programs" aria-labelledby="programs-title">
+<h2 class="title" id="programs-title">{{programs.title}}</h2>
+{{PROGRAMS}}
+</section>
+<section class="scene band" id="key" aria-labelledby="key-title">
+<div class="wrap">
+<h2 class="title" id="key-title">{{key.title}}</h2>
+<div class="key">
 <p>{{key.text}}</p>
 <div>
-<p class="fingerprint">{{FINGERPRINT}}</p>
-<div class="command"><pre><code>curl -fsSL {{BASE}}/{{ID}}.asc | gpg --show-keys --fingerprint</code></pre></div>
+<p class="print">{{FINGERPRINT}}</p>
+{{KEY_COMMAND}}
+</div>
 </div>
 </div>
 </section>
 </main>
-<footer>
-<p>{{footer.source}} <a href="https://github.com/{{PROJECT}}">github.com/{{PROJECT}}</a></p>
-<p>{{footer.updated}} <time datetime="{{DATE}}">{{DATE}}</time></p>
+<footer class="curtain">
+<div class="wrap">
+<div class="sign-off">
+<p class="last-word">{{footer.word}}</p>
+<svg class="signature" viewBox="0 0 1400 623" aria-hidden="true"><use href="#signature"/></svg>
+</div>
+<div class="credits">
+<p><a href="https://github.com/{{PROJECT}}">{{footer.source}}</a></p>
+<p><a href="https://github.com/BaptGosse">{{footer.owner}}</a></p>
+<p>{{footer.updated}} <time datetime="{{DATE}}">{{DAY}}</time></p>
+</div>
+</div>
 </footer>
+<p class="visually-hidden" role="status"></p>
 <script>
-for (const block of document.querySelectorAll('.command')) {
-	if (!navigator.clipboard) break;
-	const button = document.createElement('button');
-	button.type = 'button';
-	button.textContent = '{{copy}}';
-	button.addEventListener('click', async () => {
-		await navigator.clipboard.writeText(block.querySelector('code').textContent);
-		button.textContent = '{{copied}}';
-		setTimeout(() => { button.textContent = '{{copy}}'; }, 2000);
-	});
-	block.append(button);
-}
+(() => {
+	const root = document.documentElement;
+	const tabs = document.querySelectorAll('.systems a');
+	const show = (system) => {
+		root.dataset.system = system;
+		for (const tab of tabs) {
+			if (tab.hash === '#' + system) tab.setAttribute('aria-current', 'true');
+			else tab.removeAttribute('aria-current');
+		}
+	};
+	show(root.dataset.system);
+	for (const tab of tabs) {
+		tab.addEventListener('click', (event) => {
+			event.preventDefault();
+			const system = tab.hash.slice(1);
+			show(system);
+			history.replaceState(null, '', tab.hash);
+			try {
+				localStorage.setItem('system', system);
+			} catch {}
+		});
+	}
+	const boxes = [...document.querySelectorAll('.pick input')];
+	for (const box of boxes) {
+		box.addEventListener('change', () => {
+			for (const twin of boxes) if (twin.value === box.value) twin.checked = box.checked;
+			for (const system of document.querySelectorAll('.system')) {
+				const names = [...system.querySelectorAll('.pick :checked')].map((checked) => checked.value).join(' ');
+				for (const place of system.querySelectorAll('.names')) place.textContent = names;
+			}
+		});
+	}
+})();
 </script>
 </body>
 </html>
